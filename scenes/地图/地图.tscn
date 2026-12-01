@@ -2102,6 +2102,8 @@ metadata/file = "p_003_0.png"
 metadata/tex = "Slovak"
 metadata/country = 3
 metadata/part = 0
+metadata/idx = 98
+metadata/idx_fixed = true
 metadata/orig = "003.0"
 
 [node name="part_042.0" type="Sprite2D" parent="国家层" unique_id=83686391]

@@ -85,12 +85,16 @@ public sealed class FactionPane : IPanel
             .Put("leading", LeadingFaction(state, multi))
             .Put("factions", factions)
             .Put("birth_policy", state.data[105])
-            .Put("army_power", (state.data[22] / 10f).ToString("0.0"))
+            .Put("army_power", ArmyPower(state))
             .Put("policy_options", BuildPolicyOptions())
             .Put("pie", BuildPie())
             // 饼图第六段: data[106] 是"满足现状者"的票数(不站任何派系), 提示里要单列
             .Put("idle_seats", state.data[106])
-            .Put("seats_total", SeatsTotal(state))
+            // 议席总数只算五个党派(选举分配的 3000); 满足现状者是另一支政治力量, 不在议席内。
+            // 原版 Crushko 的饼图分母是"五党 + 满足现状者"(按比例画角度), 那个和留给 pie_total,
+            // 两者混用会让提示里"总席位"看起来超过 3000。
+            .Put("seats_total", PartySeats(state))
+            .Put("pie_total", SeatsTotal(state))
             .Put("can_elect", ElectAvailable())
             .Put("can_econ", AllianceAvailable(false))
             .Put("can_mil", AllianceAvailable(true))
@@ -140,6 +144,29 @@ public sealed class FactionPane : IPanel
 
     // 原版 Politic_doctr_script 口径: doctr[data[槽位]]
     static string Doctr(GameState state, int slot) => state.doctr[state.data[slot]].Replace("|", "\n");
+
+    // 军事实力 = data[22](×10 内部单位); 上一结算周期的增减在 data_old[22]
+    // (TimeScript.KumihaRepaint 每次结算对 data_old 全量做差, 与顶部状态栏同一口径).
+    // 之前这里只搬了数值、没搬差分, 所以玩家看到的军事实力是个不显示增减的裸数字.
+    static Dictionary<string, object> ArmyPower(GameState state)
+    {
+        var value = state.data[22];
+        var delta = state.data_old[22];
+        return new Dictionary<string, object>
+        {
+            ["text"] = Fixed(value),
+            ["tip"] = $"军事实力 {Fixed(value)} ({Signed(delta)})",
+        };
+    }
+
+    // ×10 内部单位 → "x.y"(负号在外), 与 TopStatePane 同口径
+    static string Fixed(int value)
+    {
+        var a = System.Math.Abs(value);
+        return (value < 0 ? "-" : "") + a / 10 + "." + a % 10;
+    }
+
+    static string Signed(int delta) => (delta < 0 ? "-" : "+") + Fixed(System.Math.Abs(delta));
 
     static void EnsureStubs()
     {
@@ -435,6 +462,14 @@ public sealed class FactionPane : IPanel
     static int SeatsTotal(GameState state)
     {
         var total = state.data[106];
+        foreach (var seats in state.party_number) total += seats;
+        return total;
+    }
+
+    // 议席总数: 只有五个党派(选举分配出来的 3000), 不含满足现状者
+    static int PartySeats(GameState state)
+    {
+        var total = 0;
         foreach (var seats in state.party_number) total += seats;
         return total;
     }

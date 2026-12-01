@@ -30,6 +30,12 @@ public static class SaveLibrary
 
     public static string 备份路径(int slot) => SavePaths.Slot(slot) + ".bak";
 
+    // 用户选定的文件(导出目标 / 导入来源)不一定是本地路径: 安卓 FileDialog 返回的是
+    // SAF 的 content:// URI. 读写收敛成两个委托, 由桥层按平台注入(逻辑层不引用 Godot 类型);
+    // 桌面端就是 System.IO 原样.
+    public static Func<string, byte[]> 读用户文件 = File.ReadAllBytes;
+    public static Action<string, byte[]> 写用户文件 = File.WriteAllBytes;
+
     // 扫描 user:// 下所有存档槽(含 0 号自动档), 按槽号排序; 不是本移植版格式的文件跳过.
     public static List<SaveMeta> List()
     {
@@ -90,6 +96,12 @@ public static class SaveLibrary
         return reader.ReadInt32() == Magic && reader.ReadInt32() == Version;
     }
 
+    // 导入来源可能是 content:// URI(读不到本地路径), 所以文件头校验也要能吃内存字节.
+    static bool 是Godot存档(byte[] 字节)
+        => 字节.Length >= 8
+           && BitConverter.ToInt32(字节, 0) == Magic
+           && BitConverter.ToInt32(字节, 4) == Version;
+
     // 下一个空槽(从 1 开始; 自动槽 0 永远不参与手动保存).
     public static int NextFreeSlot()
     {
@@ -120,23 +132,25 @@ public static class SaveLibrary
         缓存.Remove(slot);
     }
 
-    // 导出到玩家选的文件.
-    public static void Export(int slot, string 目标) => File.Copy(SavePaths.Slot(slot), 目标, true);
+    // 导出到玩家选的文件. 目标可能是 SAF 的 content:// URI, 必须走"写用户文件".
+    public static void Export(int slot, string 目标)
+        => 写用户文件(目标, File.ReadAllBytes(SavePaths.Slot(slot)));
 
     // 导入 Godot 格式存档: 先校验文件头, 覆盖前把现有档备份成 .bak.
     public static void ImportGodot(string 源, int slot)
     {
-        if (!是Godot存档(源))
+        var 字节 = 读用户文件(源);
+        if (!是Godot存档(字节))
             throw new InvalidDataException($"{源} 不是本移植版的存档文件");
         if (File.Exists(SavePaths.Slot(slot))) File.Copy(SavePaths.Slot(slot), 备份路径(slot), true);
-        File.Copy(源, SavePaths.Slot(slot), true);
+        File.WriteAllBytes(SavePaths.Slot(slot), 字节);
         缓存.Remove(slot);
     }
 
     // 导入 Unity 格式存档(MS-NRBF): 转换后按 Godot 格式写入, 覆盖前备份.
     public static void ImportUnity(string 源, int slot)
     {
-        var tree = NrbfReader.Parse(源) as NrbfClass;
+        var tree = NrbfReader.Parse(读用户文件(源)) as NrbfClass;
         if (tree == null || tree.TypeName != nameof(GameState))
             throw new InvalidDataException($"{源} 不是 Unity 版 GameState 存档");
         var state = (GameState)UnitySaveImporter.转换(typeof(GameState), tree);

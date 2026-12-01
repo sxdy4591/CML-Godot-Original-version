@@ -53,6 +53,10 @@ public partial class UiBridge : Node
     public override void _Ready()
     {
         Instance = this;
+        // 存档导出/导入的目标可能是安卓 SAF 的 content:// URI(System.IO 写不进去,
+        // 只会留下 0 字节文件). 平台实现注入到逻辑层, 逻辑层不引用 Godot 类型.
+        SaveLibrary.读用户文件 = DocumentFiles.Read;
+        SaveLibrary.写用户文件 = DocumentFiles.Write;
         UiEvents.SceneRequested += OnScene;
         UiEvents.ToastRequested += OnToast;
         UiEvents.UnhandledSceneRequested += OnUnhandledScene;

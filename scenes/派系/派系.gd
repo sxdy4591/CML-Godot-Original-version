@@ -233,9 +233,9 @@ func _收到快照(panel: String, data: Dictionary) -> void:
 	军事力量显示.text = data["military"]
 	政体类型.text = data["regime"]
 	政治路线类型.text = data["route"]
-	军队力量.text = data["army_power"]
-	# 原版术语是「军事实力」; 悬停说明数值含义, 否则界面上只有一个裸数字
-	军队力量.tooltip_text = "军事实力 %s" % data["army_power"]
+	军队力量.text = data["army_power"]["text"]
+	# 原版术语是「军事实力」; 悬停给出上期结算的增减, 与顶部状态栏同格式
+	军队力量.tooltip_text = data["army_power"]["tip"]
 	($军队力量图标 as Control).tooltip_text = 军队力量.tooltip_text
 	中共党内派系.text = "%s（主导派系：%s）" % [data["title"], data["leading"]]
 	选举.disabled = not bool(data["can_elect"])
@@ -257,11 +257,15 @@ func _收到快照(panel: String, data: Dictionary) -> void:
 	var 席位列 := PackedStringArray()
 	for f in factions:
 		席位列.append("%s: %d 席" % [f["name"], f["seats"]])
-	# 第六段是 data[106]「满足现状者」, 不属于五个派系, 但占饼图一段
-	var 总数: int = int(data["seats_total"])
+	# 第六段是 data[106]「满足现状者」, 不属于五个派系, 但占饼图一段。
+	# 占比按原版 Crushko 的分母(五党 + 满足现状者)算, 否则饼图上这一段的比例会和数字对不上;
+	# 而"议席总数"只报五党(选举分配的 3000), 不然把两支力量加在一起看就像席位超发了。
+	var 议席总数: int = int(data["seats_total"])
+	var 饼图总数: int = int(data["pie_total"])
 	var 现状: int = int(data["idle_seats"])
-	var 占比 := 0.0 if 总数 <= 0 else float(现状) * 100.0 / float(总数)
-	席位列.append("满足现状者: %d 席（%.1f%%）" % [现状, 占比])
+	var 占比 := 0.0 if 饼图总数 <= 0 else float(现状) * 100.0 / float(饼图总数)
+	席位列.append("议席总数: %d 席" % 议席总数)
+	席位列.append("满足现状者: %d 席（占饼图 %.1f%%，不在议席内）" % [现状, 占比])
 	饼图.tooltip_text = "\n".join(席位列)
 
 	for 定义 in 政策定义:

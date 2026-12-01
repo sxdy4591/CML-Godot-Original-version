@@ -6,10 +6,14 @@ extends Node
 ## mouse_filter = STOP 把模拟鼠标吃掉(典型就是内容直接是 RichTextLabel 的容器),
 ## 内建拖动就一次都不会启动 —— 这种容器只能由这里接管。
 ##
-## 反过来, 内容控件是 PASS/IGNORE 的容器(内容是大片 VBoxContainer/Label)引擎自己
-## 会滚; 这里必须让开, 否则一次拖动被滚两遍, 速度翻倍。
+## ⚠ 旧版按"引擎这次收不收得到拖动"决定让不让开, 这个判定是错的: 收得到事件不等于
+## ScrollContainer 真的会用模拟鼠标拖起来, 一旦判错就是两边都不动 —— 手机上列表
+## 怎么划都不走(作弊快捷键看不到、政策介绍滑不动, 而且时好时坏: 命中 RichTextLabel
+## 时判对、命中普通 Label 时判错). 现在不再猜引擎: 触摸位移一律由这里执行, 并且用
+## 绝对位置而不是增量赋值. 引擎若也滚了, 下一帧会被覆盖成手指算出的位置, 不会翻倍;
+## 引擎没滚, 就是这里滚. 唯一的例外是按在滚动条上 —— 那是滚动条自己在拖.
 ##
-## 纯 UI 交互, 不碰游戏状态; 桌面鼠标不受影响(地图右键拖动照旧)。
+## 纯 UI 交互, 不碰游戏状态; 桌面鼠标不受影响(ScreenTouch 只在触摸设备产生).
 
 ## 手指移动超过这个距离才算"在拖动", 避免轻点列表时列表跟着抖
 const 拖动阈值 := 8.0
@@ -18,8 +22,10 @@ const 滚动条宽 := 22
 
 var _目标: ScrollContainer = null
 var _起点: Vector2 = Vector2.ZERO
-## 这个容器引擎自己会滚吗? 按下时判一次
-var _引擎会滚: bool = false
+## 手指按在滚动条上: 让开, 否则两边一起改会把位置拽回去
+var _按在滚动条: bool = false
+## 按下的那一刻容器的位置; 之后每次拖动都在它上面加减, 得到"手指希望的位置"
+var _期望: int = 0
 ## 未满 1 像素的位移必须攒着: 触摸坐标被 content_scale 缩放过, 高 DPI 手机上单个
 ## ScreenDrag 的 relative 常常不到 1 逻辑像素, 直接 int() 截断就永远是 0,
 ## 表现是"这个列表怎么划都不动"。
@@ -42,12 +48,17 @@ func _节点加入(node: Node) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		_目标 = _找容器(event.position) if event.pressed else null
+		if not event.pressed:
+			_目标 = null
+			return
+		_目标 = _找容器(event.position)
 		_起点 = event.position
 		_余量 = 0.0
-		_引擎会滚 = _目标 != null and _引擎收得到拖动(_目标, event.position)
+		_按在滚动条 = _目标 != null and _命中滚动条(_目标, event.position)
+		if _目标 != null:
+			_期望 = _目标.scroll_vertical
 		return
-	if event is InputEventScreenDrag and _目标 != null and not _引擎会滚:
+	if event is InputEventScreenDrag and _目标 != null and not _按在滚动条:
 		if event.position.distance_to(_起点) < 拖动阈值:
 			return
 		_余量 += event.relative.y
@@ -55,7 +66,8 @@ func _input(event: InputEvent) -> void:
 		if 位移 == 0:
 			return
 		_余量 -= 位移
-		_目标.scroll_vertical -= 位移
+		_期望 -= 位移
+		_目标.scroll_vertical = _期望
 
 
 ## 取最内层命中的容器: find_children 是深度优先, 子容器排在父容器之后
@@ -70,19 +82,15 @@ func _找容器(pos: Vector2) -> ScrollContainer:
 	return 命中
 
 
-## 模拟鼠标的按下/移动能不能一路冒泡到这个容器:
-## 从手指下最上层控件往上爬, 中途有 mouse_filter = STOP 的控件就把事件截住了,
-## 引擎那套拖动收不到, 得这里自己滚。
-## 手指按在滚动条上时让开 —— 滚动条自己会拖, 两边一起改会把位置拽回去。
-func _引擎收得到拖动(sc: ScrollContainer, pos: Vector2) -> bool:
+## 手指是不是按在这个容器的(横/纵)滚动条上: 从最上层控件往上爬, 碰到 ScrollBar 就是.
+## 滚动条自己会跟着手指走, 这里再设绝对值会把刚拖出来的位置拽回去.
+func _命中滚动条(sc: ScrollContainer, pos: Vector2) -> bool:
 	var 控件 := _最上层控件(pos)
 	while 控件 != null and 控件 != sc:
 		if 控件 is ScrollBar:
 			return true
-		if 控件.mouse_filter == Control.MOUSE_FILTER_STOP:
-			return false
 		控件 = 控件.get_parent() as Control
-	return 控件 == sc
+	return false
 
 
 ## 屏幕点下最上层、且能接收鼠标的 Control。坐标走 canvas 变换反解,

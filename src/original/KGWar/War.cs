@@ -113,8 +113,22 @@ namespace KGWar
 		public War DecleredWar()
 		{
 			_ = GlobalScript.inst;
-			GlobalScript.inst.gameState.AddCells(1, ref GlobalScript.inst.gameState.ingamewars);
-			GlobalScript.inst.gameState.ingamewars[GlobalScript.inst.gameState.ingamewars.Length - 1] = target_war;
+			GameState gameState = GlobalScript.inst.gameState;
+			// [移植修复] 原版这里是无条件追加. 焦点 active() 并不保证只跑一次:
+			// TimeScript.FocusesResearching 执行完才把 now_focus 置 -1, 中途抛异常就会下一 tick
+			// 重跑; 读档重执行、新局再执行也会再调一次. 每重跑一次, ingamewars 就被追加一份
+			// 同一场战争(同一个 target_war 引用) —— 玩家在战争界面看到多出来的一场欧加登战争,
+			// 而且数组和存档持续膨胀. 事后去重只能补救显示, 挡不住膨胀, 所以在这里判引用:
+			// 这一场已经在打就直接返回. 已结束的战争仍按原版重新追加, 游戏规则不变.
+			for (int i = 0; i < gameState.ingamewars.Length; i++)
+			{
+				if (ReferenceEquals(gameState.ingamewars[i], target_war) && target_war.is_going)
+				{
+					return this;
+				}
+			}
+			gameState.AddCells(1, ref gameState.ingamewars);
+			gameState.ingamewars[gameState.ingamewars.Length - 1] = target_war;
 			return this;
 		}
 	}

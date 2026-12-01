@@ -165,10 +165,11 @@ public class Event1 : EventsSecond
 					}
 				}
 			}
-			if (GlobalScript.inst.gameState.party_number[1] < 1500 && a.modifies[6].active)
-			{
-				GlobalScript.inst.gameState.party_number[1] = 1500;
-			}
+			// [移植修复] 原版 Event1 漏写 Awake, 字段 a 恒为 null, 下面这条保底判断在求值
+			// a.modifies[6] 时必然 NRE, 被 Unity 吞掉 —— 也就是说保底从未真正执行过。
+			// 移植层为让结论文本正常而注入了 a, 副作用是把这段死代码激活: 五党按 3000 分完
+			// 后再把执政党硬抬到 1500, 总数变成 3700 上下, 而文本自己写着"总3000席位"。
+			// 这里按原版实际行为跳过保底, 席位总量才回到 3000。
 			if (GlobalScript.inst.gameState.party_number[1] > 1500)
 			{
 				text = " 我 们 大 胜 一 场 ， 横 扫 议 席 ， 向 全 中 国 与 世 界 证 明 人 民 依 然 支 持 我 们 带 领 他 们 ！";
@@ -229,10 +230,11 @@ public class Event1 : EventsSecond
 				}
 			}
 			_ = GlobalScript.inst.gameState.data[3];
-			if (GlobalScript.inst.gameState.party_number[1] < 1500 && a.modifies[6].active)
-			{
-				GlobalScript.inst.gameState.party_number[1] = 1500;
-			}
+			// [移植修复] 原版 Event1 漏写 Awake, 字段 a 恒为 null, 下面这条保底判断在求值
+			// a.modifies[6] 时必然 NRE, 被 Unity 吞掉 —— 也就是说保底从未真正执行过。
+			// 移植层为让结论文本正常而注入了 a, 副作用是把这段死代码激活: 五党按 3000 分完
+			// 后再把执政党硬抬到 1500, 总数变成 3700 上下, 而文本自己写着"总3000席位"。
+			// 这里按原版实际行为跳过保底, 席位总量才回到 3000。
 			if (GlobalScript.inst.gameState.party_number[1] > 1500)
 			{
 				text = " 我 们 大 胜 一 场 ， 横 扫 议 席 ， 向 全 中 国 与 世 界 证 明 人 民 依 然 支 持 我 们 带 领 他 们 ！";
@@ -307,10 +309,7 @@ public class Event1 : EventsSecond
 				}
 			}
 		}
-		if (GlobalScript.inst.gameState.party_number[1] < 1500 && a.modifies[6].active)
-		{
-			GlobalScript.inst.gameState.party_number[1] = 1500;
-		}
+		// [移植修复] 同 result_num==0: 原版本次选举不执行保底(见上), 这里同样跳过。
 		if (GlobalScript.inst.gameState.party_number[1] > 1500)
 		{
 			text = " 我 们 大 胜 一 场 ， 横 扫 议 席 ， 向 全 中 国 与 世 界 证 明 人 民 依 然 支 持 我 们 带 领 他 们 ！";

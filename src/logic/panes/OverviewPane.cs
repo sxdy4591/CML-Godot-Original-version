@@ -42,17 +42,15 @@ public sealed class OverviewPane : IPanel
         return snapshot.Build();
     }
 
-    // 原版 Modify_iconsScript.CreateModifies(33-150) 的列表: 概览只显示这些编号的修正,
-    // 顺序就是原版 Add 的顺序. 原版用 conditionOn 在"已生效/未生效"两个视图间切换,
-    // 移植版同屏列出, 已生效在前. 不在白名单里的 modifies(焦点/事件直接写 active 的)
-    // 原版概览不显示 —— 之前按全量 modifies 装配, 会把这类条目也列出来, 且编号 > 60 的
-    // 条目在 ChangeText 里取 old_modify_texts[num] 会越界.
+    // 以原版 Modify_iconsScript.CreateModifies 的展示列表为基础，已生效在前。
+    // 原版循环 k < 27 漏掉了 Event123 的第四条路线「东方罗马」(27)，这里补齐。
+    // 不遍历全部 modifies：大于 60 的内部状态没有配套名称/描述，ChangeText 会越界。
     static readonly int[] 概览修正 =
     {
         15, 0, 2, 3, 6, 11, 8, 59, 50, 47, 48,
         28, 29, 30, 31, 46,
         1, 4, 5, 7, 9, 10, 12, 13,
-        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
         33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44,
         49, 51, 52, 53, 54, 55, 56, 57, 60,
     };
