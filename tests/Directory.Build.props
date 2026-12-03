@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>输出/obj/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

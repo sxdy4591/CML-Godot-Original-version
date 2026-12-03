@@ -20,8 +20,7 @@ public static class SaveService
     {
         using var stream = new FileStream(path, FileMode.Create, FileAccess.Write);
         using var writer = new BinaryWriter(stream);
-        writer.Write(Magic);
-        writer.Write(Version);
+        WriteHeader(writer);
         Write(writer, state, new Dictionary<object, int>(ReferenceEqualityComparer.Instance));
     }
 
@@ -29,9 +28,40 @@ public static class SaveService
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read);
         using var reader = new BinaryReader(stream);
+        ReadHeader(reader);
+        return (GameState)Read(reader, new Dictionary<int, object>());
+    }
+
+    // 内存版存档格式: 与槽位文件同一套读写器, 只是不落盘.
+    // 用于"只想拿一份独立 GameState 副本"的场合(事件正文检索不能改写玩家存档).
+    public static byte[] ToBytes(GameState state)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        WriteHeader(writer);
+        Write(writer, state, new Dictionary<object, int>(ReferenceEqualityComparer.Instance));
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    public static GameState FromBytes(byte[] data)
+    {
+        using var stream = new MemoryStream(data, writable: false);
+        using var reader = new BinaryReader(stream);
+        ReadHeader(reader);
+        return (GameState)Read(reader, new Dictionary<int, object>());
+    }
+
+    static void WriteHeader(BinaryWriter writer)
+    {
+        writer.Write(Magic);
+        writer.Write(Version);
+    }
+
+    static void ReadHeader(BinaryReader reader)
+    {
         if (reader.ReadInt32() != Magic) throw new InvalidDataException("不是本移植版存档");
         if (reader.ReadInt32() != Version) throw new InvalidDataException("存档版本不匹配");
-        return (GameState)Read(reader, new Dictionary<int, object>());
     }
 
     static void Write(BinaryWriter w, object value, Dictionary<object, int> seen)

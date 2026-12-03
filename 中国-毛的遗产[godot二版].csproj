@@ -25,8 +25,8 @@
     <DisableUnsupportedError Condition=" '$(GodotTargetPlatform)' == 'android' ">true</DisableUnsupportedError>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <RootNamespace>中国毛的遗产godot二版</RootNamespace>
-    <Version>0.7.3.1</Version>
-    <InformationalVersion>0.7.3.1</InformationalVersion>
+    <Version>0.7.3.2</Version>
+    <InformationalVersion>0.7.3.2</InformationalVersion>
     <!-- Godot 4.7 的 ScriptSignalsGenerator 生成代码使用集合表达式(C# 12), 低于 12 无法编译.
          反编译代码本身只需 `文件作用域命名空间`(C# 10), 12 是超集; 新版 Roslyn 的 ref 安全
          误报(CS8374)统一在 NoWarn 里静音. -->
@@ -55,6 +55,7 @@
        显式排除整个 android\ 目录(它只是构建暂存, 不是项目源码)。 -->
   <ItemGroup>
     <Compile Remove="android/**/*.cs" />
+    <Compile Remove="tests/*Regression.cs;tests/输出/**/*.cs;tests/obj/**/*.cs" />
   </ItemGroup>
   <ItemGroup>
   <Compile Remove="src\original\Properties\AssemblyInfo.cs" />

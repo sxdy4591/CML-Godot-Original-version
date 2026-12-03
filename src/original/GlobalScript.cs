@@ -122,7 +122,9 @@ public class GlobalScript : MonoBehaviour
 		}
 		else if (inst.gameState.completedDecisions.Length != inst.gameState.decisions.Length)
 		{
-			inst.gameState.completedDecisions = new bool[inst.gameState.decisions.Length];
+			// 读档不包含 decisions 委托，移植层还会把完成数组补齐到 40 项。
+			// 首次重建 38 项决议时必须保留存档中的完成位（包括台湾收回），不能清零。
+			System.Array.Resize(ref inst.gameState.completedDecisions, inst.gameState.decisions.Length);
 		}
 	}
 

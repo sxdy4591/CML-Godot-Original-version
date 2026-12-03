@@ -1,5 +1,6 @@
 // 事件界面: 调原版 Event{N} 的 TextOfEvents / VariantsOfEvents / ResultsOfEvents.
 using System.Collections.Generic;
+using CML.Logic.Port;
 using UnityEngine;
 
 namespace CML.Logic.Panes;
@@ -19,6 +20,10 @@ public sealed class EventPane : IPanel
     // 所以正文只在未结算时取一次, 结果页复用.
     string _title = "";
     string _body = "";
+    // 原版 doneventscript.Awake 进事件场景只调一次 TextOfEvents, 移植版按快照取正文,
+    // 必须自己记住"这个事件实例的正文已经取过": 不少事件类在 TextOfEvents 里顺手结算
+    // (Event89 按 data[89] 扣安德罗波夫、按两国实力比给契尔年科加分), 每次快照重调就反复扣分.
+    bool _textRead = false;
     // 事件类 Awake 把 GameState 缓存在字段 a 里; 读档/重开换掉 gameState 后,
     // 同编号事件若复用旧脚本, 文本与结果都会写进上一档的对象.
     GameState _state;
@@ -29,29 +34,48 @@ public sealed class EventPane : IPanel
     // 控制台 events 检索: 事件正文只存在于 Event{N}.TextOfEvents 里, 没有静态表可查,
     // 只能按编号实例化跑一次(结果缓存, 同一局反复翻页不重复跑).
     static readonly Dictionary<int, string> ProbeTexts = new();
+    // 缓存里存的是"那一档"的正文(含人名/年份), 换档必须重算
+    static GameState _probeState;
 
     public static string TextOf(int number)
     {
+        var state = GameHost.State;
+        if (!ReferenceEquals(_probeState, state))
+        {
+            ProbeTexts.Clear();
+            _probeState = state;
+        }
         if (ProbeTexts.TryGetValue(number, out var cached)) return cached;
         var type = typeof(Event1).Assembly.GetType("Event" + number);
-        var stub = Stub.Take(type, "EventProbe" + number, Lifecycle.Scene);
-        AchievementCenter.Register(stub.Also<achievements>());
-        var script = stub.Activate().Typed<Component>();
-        // 与 EnsureScript 同一条规矩: 事件类的 GameState 缓存在 a, 不灌就整页空文本
-        var stateField = type.GetField("a",
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-        if (stateField != null) stateField.SetValue(script, GameHost.State);
-        var args = new object[] { "", "" };
+        // 正文检索必须只读: 部分事件类在 TextOfEvents 里顺手结算(Event89 按 data[89] 扣
+        // 安德罗波夫势力、按两国实力比给契尔年科加分), 直接在玩家存档上跑一次就改一次分数.
+        // 换成一份独立副本跑, 结算落在副本上, 跑完换回原档.
+        var sandbox = SaveService.FromBytes(SaveService.ToBytes(state));
         // 检索口径: 事件正文用 data[82](正在进行的战争编号) 取战争名, 控制台没有战场可报,
-        // 先给 0 让正文走"无战争"分支, 跑完原样还回去 —— 只影响这一句文本, 不动存档状态.
-        var state = GameHost.State;
-        var war = state.data[82];
-        state.data[82] = 0;
-        type.GetMethod("TextOfEvents").Invoke(script, args);
-        state.data[82] = war;
-        var text = (args[0] + " " + args[1]).Replace("\n", " ").Trim();
-        ProbeTexts[number] = text;
-        return text;
+        // 副本上给 0 让正文走"无战争"分支 —— 只影响这一句文本.
+        sandbox.data[82] = 0;
+        var previous = GlobalScript.inst.gameState;
+        GlobalScript.inst.gameState = sandbox;
+        try
+        {
+            var stub = Stub.Take(type, "EventProbe" + number, Lifecycle.Scene);
+            AchievementCenter.Register(stub.Also<achievements>());
+            // 与 EnsureScript 同一条规矩: 事件类的 GameState 缓存在 a, 不灌就整页空文本.
+            // 这里的 Awake 在副本就位之后才跑, 缓存的 a 就是副本.
+            var script = stub.Activate().Typed<Component>();
+            var stateField = type.GetField("a",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (stateField != null) stateField.SetValue(script, sandbox);
+            var args = new object[] { "", "" };
+            type.GetMethod("TextOfEvents").Invoke(script, args);
+            var text = (args[0] + " " + args[1]).Replace("\n", " ").Trim();
+            ProbeTexts[number] = text;
+            return text;
+        }
+        finally
+        {
+            GlobalScript.inst.gameState = previous;
+        }
     }
 
     public Dictionary<string, object> Snapshot()
@@ -59,12 +83,13 @@ public sealed class EventPane : IPanel
         var state = GameHost.State;
         EnsureScript(state.number_event);
 
-        if (_result.Length == 0)
+        if (!_textRead && _result.Length == 0)
         {
             var args = new object[] { "", "" };
             _script.GetType().GetMethod("TextOfEvents").Invoke(_script, args);
             _title = (string)args[0];
             _body = (string)args[1];
+            _textRead = true;
         }
 
         var options = new List<object>();
@@ -109,6 +134,7 @@ public sealed class EventPane : IPanel
                 _result = "";
                 _title = "";
                 _body = "";
+                _textRead = false;
                 break;
             case "选择":
                 Pick((int)(long)args[0]);
@@ -223,5 +249,6 @@ public sealed class EventPane : IPanel
         _result = "";
         _title = "";
         _body = "";
+        _textRead = false;
     }
 }

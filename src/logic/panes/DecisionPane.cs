@@ -56,6 +56,8 @@ public sealed class DecisionPane : IPanel
             case "执行":
                 // 原版 OnMouseDown 自己守"背景 == ready", 执行完还会重建决议池
                 Ensure(index, GameHost.State.decisions[index]).OnMouseDown();
+                // 决议可能改变领土归属；同日返回外交也必须重算颜色与点击映射。
+                MapPane.InvalidateColors();
                 break;
             case "切换自动":
                 // 每条决议独立开关
